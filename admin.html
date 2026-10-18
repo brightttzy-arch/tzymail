@@ -1,10 +1,19 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GlamMail admin</title>
+<title>Admin</title>
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@800&family=Figtree:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
-<style>.gen{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 24px;padding:16px;border:1px solid var(--brass-dim);background:rgba(23,19,15,.85)}.gen select{font:inherit;color:var(--bone);background:var(--ink);border:1px solid var(--brass-dim);border-radius:2px;padding:11px 12px}.gen .code{margin:0}</style>
+<style>
+.gen{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:24px 0 16px;padding:16px;border:1px solid var(--brass-dim);background:rgba(23,19,15,.85)}
+.gen select{flex:1 1 140px;min-width:0;font:inherit;color:var(--bone);background:var(--ink);border:1px solid var(--brass-dim);border-radius:2px;padding:12px}
+.gen>.btn{flex:1 1 180px}
+.res{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%;padding:8px 8px 8px 14px;background:var(--brass);color:var(--ink);font-weight:800}
+.res span{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;letter-spacing:.02em}
+.res .btn{background:var(--ink);color:var(--bone);border-color:var(--ink)}
+.inb{font-family:'Bodoni Moda',serif;font-size:1.3rem;overflow-wrap:anywhere;margin:24px 0 4px}
+.dl{margin-top:10px}
+</style>
 </head><body>
 <div class="card" id="login" hidden>
  <h1 style="font-size:2rem">Admin login</h1>
@@ -18,43 +27,69 @@
  <div class="gen">
   <select id="dom" aria-label="Domain"></select>
   <button class="btn" id="gen">Generate address</button>
-  <span class="code" id="res" hidden><span id="addr"></span><button class="btn small ghost" id="cp">Copy</button></span>
+  <div class="res" id="res" hidden><span id="addr"></span><button class="btn small" id="cp">Copy</button></div>
  </div>
- <p class="lead" id="count"></p>
- <div id="list"></div>
+ <form class="bar" id="sf">
+  <input id="q" type="email" placeholder="Search an address" aria-label="Search an address" autocomplete="off" required>
+  <button class="btn" type="submit">Open inbox</button>
+ </form>
+ <div class="err" id="serr" role="alert"></div>
+ <section id="box" aria-live="polite"></section>
 </div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>{const d=document.createElement('div');d.textContent=s;return d.innerHTML};
 async function api(u,o){const r=await fetch(u,o);return{ok:r.ok,j:await r.json()}}
-async function load(){
-  const {ok,j}=await api('/api/admin/messages');
-  if(!ok){show(false);return}
-  show(true);
-  $('count').textContent=j.messages.length+' message'+(j.messages.length===1?'':'s')+' stored (deleted after 24 hours).';
-  $('list').innerHTML=j.messages.length?j.messages.map(m=>'<article class="msg"><div class="row"><div><h3>'+esc(m.subject)+'</h3><div class="meta">To '+esc(m.to)+' · From '+esc(m.from)+' · '+new Date(m.time).toLocaleString()+'</div></div><div><button class="btn small ghost" data-id="'+m.id+'">Delete message</button> <button class="btn small ghost" data-a="'+esc(m.to)+'">Delete address</button></div></div><pre class="body">'+esc(m.body.slice(0,600))+'</pre></article>').join(''):'<p class="empty">No messages yet. Send a test email to any address on your domain.</p>';
-}
+let cur='',timer=null;
+
 function show(a){$('login').hidden=a;$('panel').hidden=!a}
+async function check(){const {ok}=await api('/api/admin/messages');show(ok)}
+
+async function loadInbox(){
+  if(!cur)return;
+  const {ok,j}=await api('/api/inbox?address='+encodeURIComponent(cur));
+  if(!ok){$('serr').textContent=j.error;$('box').innerHTML='';return}
+  $('serr').textContent='';
+  const list=j.messages;
+  $('box').innerHTML='<h3 class="inb">'+esc(cur)+'</h3>'+(list.length?list.map(m=>{
+    const codes=[...new Set((m.subject+' '+m.body).match(/\b\d{4,8}\b/g)||[])];
+    return '<article class="msg"><h3>'+esc(m.subject)+'</h3><div class="meta">From '+esc(m.from)+' · '+new Date(m.time).toLocaleString()+'</div>'
+     +codes.map(c=>'<span class="code">'+c+' <button class="btn small ghost" data-c="'+c+'">Copy code</button></span>').join('')
+     +'<pre class="body">'+esc(m.body)+'</pre><button class="btn small ghost dl" data-id="'+m.id+'">Delete message</button></article>'}).join(''):'<p class="empty">No messages yet.</p>');
+}
+function openInbox(a){
+  cur=a;clearInterval(timer);loadInbox();timer=setInterval(loadInbox,5000);
+}
+
 $('go').onclick=async()=>{
   const {ok,j}=await api('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})});
-  if(ok)load();else $('lerr').textContent=j.error;
+  if(ok){$('lerr').textContent='';show(true)}else $('lerr').textContent=j.error;
 };
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
-$('out').onclick=async()=>{await api('/api/admin/logout',{method:'POST'});show(false)};
-document.addEventListener('click',async e=>{
-  const t=e.target;
-  if(t.dataset.id){await api('/api/admin/messages/'+t.dataset.id,{method:'DELETE'});load()}
-  if(t.dataset.a&&confirm('Delete every message for '+t.dataset.a+'?')){await api('/api/admin/address?address='+encodeURIComponent(t.dataset.a),{method:'DELETE'});load()}
-});
-fetch('/api/config').then(r=>r.json()).then(c=>{document.querySelectorAll('.sn').forEach(e=>e.textContent=c.siteName);$('dom').innerHTML=(c.domains.length?c.domains:['yourdomain.com']).map(d=>'<option>'+esc(d)+'</option>').join('')}).catch(()=>{});
+$('out').onclick=async()=>{await api('/api/admin/logout',{method:'POST'});clearInterval(timer);cur='';$('box').innerHTML='';$('res').hidden=true;show(false)};
+
+fetch('/api/config').then(r=>r.json()).then(c=>{
+  document.querySelectorAll('.sn').forEach(e=>e.textContent=c.siteName);
+  document.title=c.siteName+' admin';
+  $('dom').innerHTML=(c.domains.length?c.domains:['yourdomain.com']).map(d=>'<option>'+esc(d)+'</option>').join('');
+}).catch(()=>{});
+
 const W1=['velvet','onyx','crimson','ivory','raven','falcon','marble','amber','shadow','ember','noir','cobalt','silk','granite','ash','gold'];
 const W2=['fox','wolf','crow','lion','viper','hawk','stag','owl','panther','lynx','cobra','bishop','rook','knight','ace','king'];
-const pick=a=>a[crypto.getRandomValues(new Uint32Array(1))[0]%a.length];
+const rnd=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+const pick=a=>a[rnd()%a.length];
 $('gen').onclick=()=>{
-  const n=1000+crypto.getRandomValues(new Uint32Array(1))[0]%9000;
-  $('addr').textContent=pick(W1)+'.'+pick(W2)+n+'@'+$('dom').value+' ';
-  $('res').hidden=false;$('cp').textContent='Copy';
+  const a=pick(W1)+'.'+pick(W2)+(1000+rnd()%9000)+'@'+$('dom').value;
+  $('addr').textContent=a;$('res').hidden=false;$('cp').textContent='Copy';$('q').value='';
+  openInbox(a);
 };
-$('cp').onclick=()=>{navigator.clipboard.writeText($('addr').textContent.trim());$('cp').textContent='Copied'};
-load();setInterval(()=>{if(!$('panel').hidden)load()},8000);
+$('cp').onclick=()=>{navigator.clipboard.writeText($('addr').textContent);$('cp').textContent='Copied'};
+$('sf').addEventListener('submit',e=>{e.preventDefault();openInbox($('q').value.trim().toLowerCase())});
+
+document.addEventListener('click',async e=>{
+  const t=e.target;
+  if(t.dataset.c){navigator.clipboard.writeText(t.dataset.c);t.textContent='Copied'}
+  if(t.dataset.id){await api('/api/admin/messages/'+t.dataset.id,{method:'DELETE'});loadInbox()}
+});
+check();
 </script></body></html>
