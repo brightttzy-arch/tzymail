@@ -4,6 +4,7 @@
 <title>GlamMail admin</title>
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@800&family=Figtree:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<style>.gen{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 24px;padding:16px;border:1px solid var(--brass-dim);background:rgba(23,19,15,.85)}.gen select{font:inherit;color:var(--bone);background:var(--ink);border:1px solid var(--brass-dim);border-radius:2px;padding:11px 12px}.gen .code{margin:0}</style>
 </head><body>
 <div class="card" id="login" hidden>
  <h1 style="font-size:2rem">Admin login</h1>
@@ -14,6 +15,11 @@
 </div>
 <div class="wrap" id="panel" hidden>
  <header><a class="brand" href="/"><span class="sn">GlamMail</span> admin</a><button class="btn ghost" id="out">Log out</button></header>
+ <div class="gen">
+  <select id="dom" aria-label="Domain"></select>
+  <button class="btn" id="gen">Generate address</button>
+  <span class="code" id="res" hidden><span id="addr"></span><button class="btn small ghost" id="cp">Copy</button></span>
+ </div>
  <p class="lead" id="count"></p>
  <div id="list"></div>
 </div>
@@ -40,6 +46,15 @@ document.addEventListener('click',async e=>{
   if(t.dataset.id){await api('/api/admin/messages/'+t.dataset.id,{method:'DELETE'});load()}
   if(t.dataset.a&&confirm('Delete every message for '+t.dataset.a+'?')){await api('/api/admin/address?address='+encodeURIComponent(t.dataset.a),{method:'DELETE'});load()}
 });
-fetch('/api/config').then(r=>r.json()).then(c=>{document.querySelectorAll('.sn').forEach(e=>e.textContent=c.siteName)}).catch(()=>{});
+fetch('/api/config').then(r=>r.json()).then(c=>{document.querySelectorAll('.sn').forEach(e=>e.textContent=c.siteName);$('dom').innerHTML=(c.domains.length?c.domains:['yourdomain.com']).map(d=>'<option>'+esc(d)+'</option>').join('')}).catch(()=>{});
+const W1=['velvet','onyx','crimson','ivory','raven','falcon','marble','amber','shadow','ember','noir','cobalt','silk','granite','ash','gold'];
+const W2=['fox','wolf','crow','lion','viper','hawk','stag','owl','panther','lynx','cobra','bishop','rook','knight','ace','king'];
+const pick=a=>a[crypto.getRandomValues(new Uint32Array(1))[0]%a.length];
+$('gen').onclick=()=>{
+  const n=1000+crypto.getRandomValues(new Uint32Array(1))[0]%9000;
+  $('addr').textContent=pick(W1)+'.'+pick(W2)+n+'@'+$('dom').value+' ';
+  $('res').hidden=false;$('cp').textContent='Copy';
+};
+$('cp').onclick=()=>{navigator.clipboard.writeText($('addr').textContent.trim());$('cp').textContent='Copied'};
 load();setInterval(()=>{if(!$('panel').hidden)load()},8000);
 </script></body></html>
