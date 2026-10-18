@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GlamMail: your inbox, on demand</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@800&family=Figtree:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head><body><div class="wrap">
+<header>
+ <a class="brand" href="/"><img src="/logo.jpg" alt="" onerror="this.style.visibility='hidden'"><span class="sn">GlamMail</span></a>
+ <a class="btn ghost" href="/admin">Admin login</a>
+</header>
+<main>
+ <section class="hero">
+  <div>
+   <h1>Your inbox, on demand.</h1>
+   <p class="lead">Paste any address on this domain to read its mail instantly. No sign-up.</p>
+   <form class="bar" id="f">
+    <input id="addr" type="email" placeholder="name@domain.com" aria-label="Email address" autocomplete="off" required>
+    <button class="btn" type="submit">Open inbox</button>
+   </form>
+   <div class="err" id="err" role="alert"></div>
+  </div>
+  <div class="frame"><img src="/logo.jpg" alt="GlamMail logo"></div>
+ </section>
+ <section class="results" id="results" aria-live="polite"></section>
+</main>
+<footer class="foot">© 2026 <span class="sn">GlamMail</span>. All rights reserved. Unauthorized copying, reproduction, or use of this site’s design, content, or logo is prohibited and may constitute copyright infringement.<br>Developed by @Bright_Tzy</footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let current='',timer=null;
+fetch('/api/config').then(r=>r.json()).then(c=>{document.querySelectorAll('.sn').forEach(e=>e.textContent=c.siteName);document.title=c.siteName+': your inbox, on demand';if(c.domains[0])$('addr').placeholder='name@'+c.domains[0]}).catch(()=>{});
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+function render(list){
+  const box=$('results');
+  if(!list.length){box.innerHTML='<p class="empty">No messages yet for '+esc(current)+'. This page checks again every 5 seconds.</p>';return}
+  box.innerHTML=list.map(m=>{
+    const codes=[...new Set((m.subject+' '+m.body).match(/\b\d{4,8}\b/g)||[])];
+    return '<article class="msg"><h3>'+esc(m.subject)+'</h3><div class="meta">From '+esc(m.from)+' · '+new Date(m.time).toLocaleString()+'</div>'
+     +codes.map(c=>'<span class="code">'+c+' <button class="btn small ghost" data-c="'+c+'">Copy code</button></span>').join('')
+     +'<pre class="body">'+esc(m.body)+'</pre></article>'}).join('');
+}
+async function load(){
+  try{
+    const r=await fetch('/api/inbox?address='+encodeURIComponent(current));const j=await r.json();
+    if(!r.ok){$('err').textContent=j.error;return}
+    $('err').textContent='';render(j.messages);
+  }catch(e){$('err').textContent='Could not reach the server. Check your connection and try again.'}
+}
+$('f').addEventListener('submit',e=>{
+  e.preventDefault();current=$('addr').value.trim().toLowerCase();
+  clearInterval(timer);load();timer=setInterval(load,5000);
+});
+document.addEventListener('click',e=>{
+  const c=e.target.dataset&&e.target.dataset.c;
+  if(c){navigator.clipboard.writeText(c);e.target.textContent='Copied'}
+});
+</script></body></html>

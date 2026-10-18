@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GlamMail admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@800&family=Figtree:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="card" id="login" hidden>
+ <h1 style="font-size:2rem">Admin login</h1>
+ <label for="pw">Password</label>
+ <input id="pw" type="password" autocomplete="current-password">
+ <button class="btn" id="go">Log in</button>
+ <div class="err" id="lerr" role="alert"></div>
+</div>
+<div class="wrap" id="panel" hidden>
+ <header><a class="brand" href="/"><span class="sn">GlamMail</span> admin</a><button class="btn ghost" id="out">Log out</button></header>
+ <p class="lead" id="count"></p>
+ <div id="list"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>{const d=document.createElement('div');d.textContent=s;return d.innerHTML};
+async function api(u,o){const r=await fetch(u,o);return{ok:r.ok,j:await r.json()}}
+async function load(){
+  const {ok,j}=await api('/api/admin/messages');
+  if(!ok){show(false);return}
+  show(true);
+  $('count').textContent=j.messages.length+' message'+(j.messages.length===1?'':'s')+' stored (deleted after 24 hours).';
+  $('list').innerHTML=j.messages.length?j.messages.map(m=>'<article class="msg"><div class="row"><div><h3>'+esc(m.subject)+'</h3><div class="meta">To '+esc(m.to)+' · From '+esc(m.from)+' · '+new Date(m.time).toLocaleString()+'</div></div><div><button class="btn small ghost" data-id="'+m.id+'">Delete message</button> <button class="btn small ghost" data-a="'+esc(m.to)+'">Delete address</button></div></div><pre class="body">'+esc(m.body.slice(0,600))+'</pre></article>').join(''):'<p class="empty">No messages yet. Send a test email to any address on your domain.</p>';
+}
+function show(a){$('login').hidden=a;$('panel').hidden=!a}
+$('go').onclick=async()=>{
+  const {ok,j}=await api('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})});
+  if(ok)load();else $('lerr').textContent=j.error;
+};
+$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
+$('out').onclick=async()=>{await api('/api/admin/logout',{method:'POST'});show(false)};
+document.addEventListener('click',async e=>{
+  const t=e.target;
+  if(t.dataset.id){await api('/api/admin/messages/'+t.dataset.id,{method:'DELETE'});load()}
+  if(t.dataset.a&&confirm('Delete every message for '+t.dataset.a+'?')){await api('/api/admin/address?address='+encodeURIComponent(t.dataset.a),{method:'DELETE'});load()}
+});
+fetch('/api/config').then(r=>r.json()).then(c=>{document.querySelectorAll('.sn').forEach(e=>e.textContent=c.siteName)}).catch(()=>{});
+load();setInterval(()=>{if(!$('panel').hidden)load()},8000);
+</script></body></html>
