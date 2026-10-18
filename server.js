@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
+const fs = require('fs');
 const { MongoClient, ObjectId } = require('mongodb');
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
@@ -128,8 +129,12 @@ app.delete('/api/admin/address', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
-app.use(express.static(path.join(__dirname, 'public')));
+// Works with files in a "public" folder or flat next to server.js; only these files are ever served
+const DIR = fs.existsSync(path.join(__dirname, 'public')) ? path.join(__dirname, 'public') : __dirname;
+const PAGE_FILES = new Set(['index.html', 'admin.html', 'style.css', 'logo.jpg']);
+app.get('/', (req, res) => res.sendFile(path.join(DIR, 'index.html')));
+app.get('/admin', (req, res) => res.sendFile(path.join(DIR, 'admin.html')));
+app.get('/:file', (req, res, next) => (PAGE_FILES.has(req.params.file) ? res.sendFile(path.join(DIR, req.params.file)) : next()));
 
 (async () => {
   const mongo = new MongoClient(MONGODB_URI);
